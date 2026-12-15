@@ -131,3 +131,26 @@ def test_ui_and_batch_signature_are_wired():
     assert "pages_per_batch" in ui_source
     assert "pages_per_batch]" in ui_source
     assert 'gpuType": "L4"' in NOTEBOOK.read_text(encoding="utf-8")
+
+def test_single_image_uses_official_dynamic_tiling():
+    nb = load_notebook()
+    engine = next(s for s in code_sources(nb) if "def infer_one_image" in s)
+    ns = {"Path": Path, "tokenizer": object(), "ocr_model": None}
+    extract_functions(engine, ["parse_model_pages", "infer_one_image"], ns)
+
+    class FakeModel:
+        def __init__(self):
+            self.kwargs = None
+
+        def infer(self, *args, **kwargs):
+            self.kwargs = kwargs
+            return "single image text"
+
+    fake = FakeModel()
+    ns["ocr_model"] = fake
+    result = ns["infer_one_image"]("scan.png", Path(tempfile.mkdtemp()) / "out")
+    assert result == "single image text"
+    assert fake.kwargs["image_file"] == "scan.png"
+    assert fake.kwargs["crop_mode"] is True
+    assert fake.kwargs["image_size"] == 640
+    assert fake.kwargs["ngram_window"] == 128
