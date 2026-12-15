@@ -1,0 +1,133 @@
+import ast
+import json
+import re
+import tempfile
+import unicodedata
+from pathlib import Path
+
+import fitz
+from PIL import Image
+from docx import Document
+from docx.shared import Inches, Pt
+
+
+NOTEBOOK = Path("Unlimited_OCR_Workstation.ipynb")
+
+
+def load_notebook():
+    nb = json.loads(NOTEBOOK.read_text(encoding="utf-8"))
+    assert nb["nbformat"] == 4
+    return nb
+
+
+def code_sources(nb):
+    return [
+        "".join(cell.get("source", []))
+        for cell in nb["cells"]
+        if cell.get("cell_type") == "code"
+    ]
+
+
+def extract_functions(source, names, namespace):
+    tree = ast.parse(source)
+    selected = [
+        node for node in tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        and node.name in names
+    ]
+    found = {node.name for node in selected}
+    assert found == set(names), f"Missing functions: {set(names) - found}"
+    module = ast.Module(body=selected, type_ignores=[])
+    exec(compile(module, "<notebook-functions>", "exec"), namespace)
+    return namespace
+
+
+def test_notebook_json_and_all_python_cells_compile():
+    nb = load_notebook()
+    assert len(nb["cells"]) >= 15
+    compiled = 0
+    for i, cell in enumerate(nb["cells"]):
+        if cell.get("cell_type") != "code":
+            continue
+        lines = []
+        for line in "".join(cell.get("source", [])).splitlines():
+            if line.lstrip().startswith(("%", "!")):
+                continue
+            lines.append(line)
+        ast.parse("\\n".join(lines), filename=f"cell-{i}")
+        compiled += 1
+    assert compiled >= 8
+
+
+def test_multi_page_parser_and_model_call_order():
+    nb = load_notebook()
+    engine = next(s for s in code_sources(nb) if "def infer_image_batch" in s)
+    ns = {"Path": Path, "tokenizer": object(), "ocr_model": None}
+    extract_functions(engine, ["parse_model_pages", "infer_image_batch"], ns)
+
+    assert ns["parse_model_pages"](("<PAGE>alpha<PAGE>beta", 7), 2) == ["alpha", "beta"]
+    assert ns["parse_model_pages"]("<PAGE>one<PAGE>two", 2) == ["one", "two"]
+
+    class FakeModel:
+        def __init__(self):
+            self.kwargs = None
+
+        def infer_multi(self, *args, **kwargs):
+            self.kwargs = kwargs
+            return "<PAGE>first page<PAGE>second page", 14
+
+    fake = FakeModel()
+    ns["ocr_model"] = fake
+    result = ns["infer_image_batch"](["p1.png", "p2.png"], Path(tempfile.mkdtemp()) / "out")
+    assert result == ["first page", "second page"]
+    assert fake.kwargs["image_files"] == ["p1.png", "p2.png"]
+    assert fake.kwargs["save_results"] is True
+
+
+def test_multi_page_parser_rejects_missing_page_markers():
+    nb = load_notebook()
+    engine = next(s for s in code_sources(nb) if "def infer_image_batch" in s)
+    ns = {"Path": Path, "tokenizer": object()}
+    extract_functions(engine, ["parse_model_pages", "infer_image_batch"], ns)
+
+    class BadModel:
+        def infer_multi(self, *args, **kwargs):
+            return "one merged result without page markers", 5
+
+    ns["ocr_model"] = BadModel()
+    try:
+        ns["infer_image_batch"](["p1.png", "p2.png"], Path(tempfile.mkdtemp()) / "out")
+    except RuntimeError as exc:
+        assert "for 2 input page(s)" in str(exc)
+    else:
+        raise AssertionError("Mismatched page count was not rejected")
+
+
+def test_searchable_pdf_preserves_devanagari_and_cjk_text():
+    nb = load_notebook()
+    engine = next(s for s in code_sources(nb) if "def add_invisible_text" in s)
+    ns = {"Path": Path, "fitz": fitz, "Image": Image}
+    extract_functions(engine, ["add_invisible_text", "make_searchable_image_pdf"], ns)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        image_path = Path(tmp) / "scan.png"
+        pdf_path = Path(tmp) / "searchable.pdf"
+        Image.new("RGB", (600, 300), "white").save(image_path)
+        expected = "Invoice हिंदी 中文"
+        ns["make_searchable_image_pdf"](image_path, expected, pdf_path, dpi=200)
+        with fitz.open(pdf_path) as doc:
+            extracted = doc[0].get_text()
+        assert "Invoice" in extracted
+        assert "हिंदी" in extracted, repr(extracted)
+        assert "中文" in extracted, repr(extracted)
+
+
+def test_ui_and_batch_signature_are_wired():
+    nb = load_notebook()
+    sources = code_sources(nb)
+    batch_source = next(s for s in sources if "def run_batch(" in s)
+    ui_source = next(s for s in sources if "GUI_USER" in s)
+    assert "pages_per_batch" in batch_source
+    assert "pages_per_batch" in ui_source
+    assert "pages_per_batch]" in ui_source
+    assert 'gpuType": "L4"' in NOTEBOOK.read_text(encoding="utf-8")
