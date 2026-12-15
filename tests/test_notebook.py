@@ -154,3 +154,51 @@ def test_single_image_uses_official_dynamic_tiling():
     assert fake.kwargs["crop_mode"] is True
     assert fake.kwargs["image_size"] == 640
     assert fake.kwargs["ngram_window"] == 128
+
+def test_multi_page_searchable_pdf_keeps_page_order():
+    nb = load_notebook()
+    engine = next(s for s in code_sources(nb) if "def make_searchable_pdf" in s)
+    ns = {"Path": Path, "fitz": fitz}
+    extract_functions(engine, ["add_invisible_text", "make_searchable_pdf"], ns)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        source_pdf = Path(tmp) / "source.pdf"
+        output_pdf = Path(tmp) / "output.pdf"
+        images = []
+        source = fitz.open()
+        source.new_page(width=300, height=400)
+        source.new_page(width=300, height=400)
+        source.save(source_pdf)
+        source.close()
+        for i in range(2):
+            image_path = Path(tmp) / f"page_{i+1}.png"
+            Image.new("RGB", (600, 800), "white").save(image_path)
+            images.append(image_path)
+        ns["make_searchable_pdf"](
+            source_pdf, images, ["First page हिंदी", "Second page 中文"], output_pdf, 200
+        )
+        with fitz.open(output_pdf) as result:
+            assert len(result) == 2
+            assert "First page" in result[0].get_text()
+            assert "हिंदी" in result[0].get_text()
+            assert "Second page" in result[1].get_text()
+            assert "中文" in result[1].get_text()
+
+
+def test_docx_txt_and_markdown_exporters():
+    nb = load_notebook()
+    engine = next(s for s in code_sources(nb) if "def write_docx" in s)
+    ns = {"Path": Path, "Document": Document, "Inches": Inches, "re": re}
+    extract_functions(engine, ["write_docx", "write_text_files"], ns)
+
+    with tempfile.TemporaryDirectory() as tmp:
+        docx_path = Path(tmp) / "result.docx"
+        txt_path = Path(tmp) / "result.txt"
+        md_path = Path(tmp) / "result.md"
+        ns["write_docx"](["First page", "Second page"], docx_path, "Test")
+        ns["write_text_files"](["First page", "Second page"], txt_path, md_path, "Test")
+        doc = Document(docx_path)
+        paragraphs = "\\n".join(p.text for p in doc.paragraphs)
+        assert "First page" in paragraphs and "Second page" in paragraphs
+        assert "PAGE 1" in txt_path.read_text(encoding="utf-8")
+        assert "## Page 2" in md_path.read_text(encoding="utf-8")
