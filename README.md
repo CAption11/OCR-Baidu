@@ -11,6 +11,7 @@ Google Colab notebook for batch OCR using the official `baidu/Unlimited-OCR` mod
 6. Upload multiple PDFs/images and download the ZIP.
 
 ## Processing
+- Standalone images use Baidu `infer()` with dynamic tiling for higher-resolution page detail.
 - PDF pages are sent to Baidu `infer_multi()` in configurable ordered batches (default 4 pages), preserving cross-page context within each batch.
 - The page count returned by the model is checked before text is assigned to a page. Mismatched page markers fail the document rather than silently corrupting page order.
 - Reduce pages per batch if GPU memory is limited.
