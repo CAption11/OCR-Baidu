@@ -1,9 +1,16 @@
-# Validation plan
+# Validation
 
-The notebook includes:
-- GPU capability preflight (requires CUDA and BF16)
-- Output utility tests (searchable PDF text extraction, DOCX, TXT, Markdown)
-- Real model smoke test using a generated synthetic image; the GUI launches only if inference returns non-empty text
-- Multi-file queue and per-file failure isolation
+Automated GitHub Actions tests cover:
+- Notebook JSON validity and Python syntax for every code cell.
+- Multi-page `infer_multi()` call with a mocked model, including preservation of input page order.
+- Single-image `infer()` call with the official dynamic-tiling parameters.
+- Rejection of missing/mismatched page markers instead of silently assigning merged text to pages.
+- Searchable PDF text extraction for English, Devanagari and CJK using embedded Noto fonts.
+- UI-to-batch parameter wiring for configurable pages per inference batch.
 
-The GitHub integration cannot execute a Colab GPU runtime. The model smoke test must complete in the user's Google Colab session before the program can be declared runtime-verified.
+The notebook itself also runs:
+- CUDA/BF16 GPU preflight.
+- Searchable PDF, DOCX, TXT and Markdown exporter self-tests.
+- A real Baidu model inference smoke test on a generated sample image before the GUI launches.
+
+**Limit:** GitHub Actions cannot access a Colab GPU runtime or download/run the full Baidu model. Therefore, CI verifies the application logic and document outputs, while the final model inference smoke test must execute in Google Colab on an L4/A100-class BF16 GPU. No claim of successful live model inference is made until that test passes.

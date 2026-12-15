@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - automation/colab-ready
+      - fix/**
   pull_request:
     branches:
       - main
@@ -16,44 +17,11 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Validate notebook JSON and Python syntax
+      - name: Install test dependencies and Unicode fonts
         run: |
-          python - <<'PY'
-          import ast, json
-          from pathlib import Path
-
-          path = Path("Unlimited_OCR_Workstation.ipynb")
-          nb = json.loads(path.read_text(encoding="utf-8"))
-          assert nb.get("nbformat") == 4
-          assert len(nb.get("cells", [])) >= 10
-
-          compiled = 0
-          for index, cell in enumerate(nb["cells"]):
-              if cell.get("cell_type") != "code":
-                  continue
-              source = "".join(cell.get("source", []))
-              lines = []
-              for line in source.splitlines():
-                  stripped = line.lstrip()
-                  if stripped.startswith("%") or stripped.startswith("!"):
-                      continue
-                  lines.append(line)
-              ast.parse("\n".join(lines), filename=f"cell-{index}")
-              compiled += 1
-
-          all_source = "\n".join(
-              "".join(cell.get("source", [])) for cell in nb["cells"]
-          )
-          required = [
-              "baidu/Unlimited-OCR",
-              "infer_multi(",
-              'file_count="multiple"',
-              "torch.cuda.is_bf16_supported()",
-              "smoke_text = infer_one_image",
-              "render_mode=3",
-              "ZipFile",
-          ]
-          missing = [item for item in required if item not in all_source]
-          assert not missing, f"Missing required features: {missing}"
-          print(f"PASS: notebook JSON, {compiled} Python code cells, and feature checks.")
-          PY
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fonts-noto-core fonts-noto-cjk
+          python -m pip install --upgrade pip
+          python -m pip install pytest pymupdf==1.27.2.2 pillow==12.1.1 'python-docx>=1.1.2'
+      - name: Run notebook validation and functional tests
+        run: pytest -q tests/test_notebook.py
