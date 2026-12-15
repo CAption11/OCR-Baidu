@@ -3,6 +3,7 @@
 Automated GitHub Actions tests cover:
 - Notebook JSON validity and Python syntax for every code cell.
 - Multi-page `infer_multi()` call with a mocked model, including preservation of input page order.
+- Single-image `infer()` call with the official dynamic-tiling parameters.
 - Rejection of missing/mismatched page markers instead of silently assigning merged text to pages.
 - Searchable PDF text extraction for English, Devanagari and CJK using embedded Noto fonts.
 - UI-to-batch parameter wiring for configurable pages per inference batch.
