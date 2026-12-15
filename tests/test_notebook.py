@@ -54,7 +54,7 @@ def test_notebook_json_and_all_python_cells_compile():
             if line.lstrip().startswith(("%", "!")):
                 continue
             lines.append(line)
-        ast.parse("\\n".join(lines), filename=f"cell-{i}")
+        ast.parse("\n".join(lines), filename=f"cell-{i}")
         compiled += 1
     assert compiled >= 8
 
