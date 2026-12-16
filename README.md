@@ -5,8 +5,8 @@ Google Colab notebook for batch OCR using the official `baidu/Unlimited-OCR` mod
 ## Run
 1. Open [Unlimited_OCR_Workstation.ipynb](Unlimited_OCR_Workstation.ipynb) in Google Colab.
 2. Select Runtime → Change runtime type → GPU.
-3. Choose an Ampere-or-newer NVIDIA GPU with BF16 support (L4/A100 recommended). The notebook metadata now requests L4; T4 is rejected by the model's BF16 preflight.
-4. Run all cells from top to bottom. The setup installs the model-card-tested Python packages and Noto Unicode fonts.
+3. Choose an Ampere-or-newer NVIDIA GPU with BF16 support (L4/A100 recommended). The notebook metadata now requests L4; T4 is rejected by the model's BF16 preflight. Gradio 5.49.1 and Pillow 11.3.0 are pinned together to avoid the Gradio/Pillow dependency conflict, and the setup cell checks required imports.
+4. Run all cells from top to bottom. The setup installs the compatible CUDA/PyTorch model stack, Gradio/Pillow GUI stack, document exporters and Noto Unicode fonts.
 5. The notebook loads the official model, tests output generation, performs a real GPU OCR smoke test, then launches the authenticated Gradio GUI.
 6. Upload multiple PDFs/images and download the ZIP.
 

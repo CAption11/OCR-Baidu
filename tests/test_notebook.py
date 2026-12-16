@@ -202,3 +202,31 @@ def test_docx_txt_and_markdown_exporters():
         assert "First page" in paragraphs and "Second page" in paragraphs
         assert "PAGE 1" in txt_path.read_text(encoding="utf-8")
         assert "## Page 2" in md_path.read_text(encoding="utf-8")
+
+def test_install_pins_avoid_known_gradio_pillow_conflict():
+    nb = load_notebook()
+    install = next(s for s in code_sources(nb) if "Dependency import check: PASS" in s)
+    assert '"Pillow==11.3.0"' in install
+    assert '"gradio==5.49.1"' in install
+    assert '"pymupdf==1.27.2.2"' in install
+    assert '"cuda-python==12.9.4"' in install
+    assert "importlib.import_module(module_name)" in install
+    assert '"fitz"' in install and '"gradio"' in install
+
+
+def test_runtime_dependencies_import_successfully():
+    import gradio
+    import PIL
+    import fitz
+    import transformers
+    import matplotlib
+    import einops
+    import addict
+    import easydict
+    import psutil
+    import docx
+    import pandas
+
+    assert fitz.__doc__ is not None
+    assert gradio.__version__ == "5.49.1"
+    assert PIL.__version__ == "11.3.0"

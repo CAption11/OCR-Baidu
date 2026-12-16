@@ -1,6 +1,7 @@
 # Validation
 
 Automated GitHub Actions tests cover:
+- Compatible Gradio/Pillow dependency pins and successful imports of the runtime packages, including PyMuPDF (`fitz`).
 - Notebook JSON validity and Python syntax for every code cell.
 - Multi-page `infer_multi()` call with a mocked model, including preservation of input page order.
 - Single-image `infer()` call with the official dynamic-tiling parameters.
